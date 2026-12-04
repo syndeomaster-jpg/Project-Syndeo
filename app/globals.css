@@ -84,7 +84,7 @@ a { color: inherit; }
 }
 
 /* ---------- Marca ---------- */
-.marca { display: block; width: auto; flex: none; }
+.marca { display: block; width: auto; flex: none; align-self: flex-start; }
 
 /* ---------- Pantallas de acceso ---------- */
 .acceso { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
