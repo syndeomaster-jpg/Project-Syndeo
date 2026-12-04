@@ -60,12 +60,12 @@ export const IconoDoc = ({ size }: IconProps) => (
 
 /* ---------- Marca ---------- */
 
-export function Marca({ pequena = false }: { pequena?: boolean }) {
+export function Marca({ pequena = false, clara = false }: { pequena?: boolean; clara?: boolean }) {
   return (
-    <span className={pequena ? 'marca marca-sm' : 'marca'}>
+    <span className={`marca${pequena ? ' marca-sm' : ''}${clara ? ' marca-clara' : ''}`}>
       <span className="marca-signo" aria-hidden>
         <svg viewBox="0 0 24 24" width="100%" height="100%">
-          <path d="M5 8h14M5 12h14M5 16h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <path d="M5 8h14M5 12h14M5 16h9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       </span>
       Syndeo
@@ -73,17 +73,40 @@ export function Marca({ pequena = false }: { pequena?: boolean }) {
   );
 }
 
-/* ---------- Cabecera ---------- */
+/* ---------- Pantallas de acceso: degradado arriba y tarjeta de cristal ---------- */
 
-export function Cabecera({ titulo, sub, onSalir }: { titulo: string; sub?: string; onSalir: () => void }) {
+export function PantallaAcceso({ children, pie }: { children: ReactNode; pie?: ReactNode }) {
   return (
-    <header className="cabecera">
-      <div className="cabecera-in">
-        <div>
-          <div className="cabecera-titulo">{titulo}</div>
-          {sub && <div className="cabecera-sub">{sub}</div>}
+    <main className="acceso">
+      <section className="acceso-hero">
+        <div className="acceso-hero-in">
+          <Marca clara />
+          <p className="lema">
+            Tus facturas,
+            <span>con una foto.</span>
+          </p>
         </div>
-        <button className="btn-texto" onClick={onSalir}>
+      </section>
+      <div className="tarjeta-acceso">{children}</div>
+      {pie && <div className="acceso-pie">{pie}</div>}
+    </main>
+  );
+}
+
+/* ---------- Barra superior del panel de administración ---------- */
+
+export function BarraAdmin({ asesoria, usuario, onSalir }: { asesoria: string; usuario: string; onSalir: () => void }) {
+  return (
+    <header className="barra-admin">
+      <div className="barra-admin-in">
+        <div className="barra-admin-izq">
+          <Marca pequena />
+          <div className="barra-admin-asesoria">
+            <strong>{asesoria}</strong>
+            <span>{usuario}</span>
+          </div>
+        </div>
+        <button className="btn btn-sec btn-peq" onClick={onSalir}>
           Salir
         </button>
       </div>

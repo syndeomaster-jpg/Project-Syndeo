@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRequiere, useSesion } from '@/components/Sesion';
-import { Cabecera, Cargando, EtiquetaTipo, IconoCerrar, IconoMas, Pastilla, Visor } from '@/components/ui';
+import { BarraAdmin, Cargando, EtiquetaTipo, IconoCerrar, IconoMas, Pastilla, Visor } from '@/components/ui';
 import { fecha, mensajeError, sb } from '@/lib/supabase';
 
 type Pestana = 'facturas' | 'clientes' | 'asesoria';
@@ -54,8 +54,11 @@ export default function Admin() {
 
   return (
     <>
-      <Cabecera titulo={datos.asesoria.nombre} sub={`Administración · ${datos.nombre}`} onSalir={salir} />
+      <BarraAdmin asesoria={datos.asesoria.nombre} usuario={datos.nombre || 'Administración'} onSalir={salir} />
       <main className="contenido contenido-ancho">
+        <h1 className="admin-titulo">
+          {pestana === 'facturas' ? 'Facturas recibidas' : pestana === 'clientes' ? 'Tus clientes' : 'Tu asesoría'}
+        </h1>
         <div className="pestanas" role="tablist">
           {(['facturas', 'clientes', 'asesoria'] as Pestana[]).map((p) => (
             <button key={p} role="tab" aria-selected={pestana === p}
@@ -163,7 +166,7 @@ function Facturas({ clientes }: { clientes: Cliente[] }) {
       {abierta && (
         <Visor
           documentoId={abierta.id}
-          titulo={<>{abierta.clientes?.nombre} · <EtiquetaTipo tipo={abierta.tipo} /></>}
+          titulo={<><EtiquetaTipo tipo={abierta.tipo} /><span>{abierta.clientes?.nombre}</span></>}
           onCerrar={cerrar}
         />
       )}
@@ -404,7 +407,7 @@ function DatosAsesoria({
   }
 
   return (
-    <form onSubmit={guardar} style={{ maxWidth: 440 }}>
+    <form onSubmit={guardar} className="cristal form-estrecho">
       <p className="bajada" style={{ marginTop: 0 }}>Tus clientes verán estos datos para contactar contigo.</p>
       {estado === 'ok' && <p className="aviso aviso-ok">Guardado.</p>}
       {estado === 'error' && <p className="aviso aviso-error">No se ha podido guardar.</p>}

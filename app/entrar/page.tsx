@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSesion } from '@/components/Sesion';
-import { Marca } from '@/components/ui';
+import { PantallaAcceso } from '@/components/ui';
 import { mensajeError, sb } from '@/lib/supabase';
 
 export default function Entrar() {
@@ -38,36 +38,34 @@ export default function Entrar() {
   }
 
   return (
-    <main className="acceso">
-      <div className="acceso-caja">
-        <Marca />
-        <h1>Entrar</h1>
-        <p className="bajada">Accede para enviar tus facturas a tu asesoría.</p>
-
-        <form onSubmit={enviar}>
-          {error && <p className="aviso aviso-error">{error}</p>}
-          <div className="campo">
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" autoComplete="email" inputMode="email" required
-              value={email} onChange={(e) => setEmail(e.target.value)} />
-          </div>
-          <div className="campo">
-            <label htmlFor="clave">Contraseña</label>
-            <input id="clave" type="password" autoComplete="current-password" required
-              value={clave} onChange={(e) => setClave(e.target.value)} />
-          </div>
-          <button className="btn" disabled={enviando}>
-            {enviando ? <span className="spinner" /> : 'Entrar'}
-          </button>
-        </form>
-
-        <div className="acceso-pie">
+    <PantallaAcceso
+      pie={
+        <>
           <span>
             ¿Primera vez? <Link href="/activar">Activa tu cuenta con tu código</Link>
           </span>
           <Link href="/recuperar">He olvidado mi contraseña</Link>
+        </>
+      }
+    >
+      <h1>Hola de nuevo</h1>
+      <p className="bajada">Entra para enviar tus facturas a tu asesoría.</p>
+      <form onSubmit={enviar}>
+        {error && <p className="aviso aviso-error">{error}</p>}
+        <div className="campo">
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" autoComplete="email" inputMode="email" required
+            value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
-      </div>
-    </main>
+        <div className="campo">
+          <label htmlFor="clave">Contraseña</label>
+          <input id="clave" type="password" autoComplete="current-password" required
+            value={clave} onChange={(e) => setClave(e.target.value)} />
+        </div>
+        <button className="btn" disabled={enviando}>
+          {enviando ? <span className="spinner" /> : 'Entrar'}
+        </button>
+      </form>
+    </PantallaAcceso>
   );
 }

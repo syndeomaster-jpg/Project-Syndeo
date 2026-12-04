@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from 'next';
-import { Manrope } from 'next/font/google';
+import { Outfit } from 'next/font/google';
 import { SesionProvider } from '@/components/Sesion';
 import './globals.css';
 
-const fuente = Manrope({ subsets: ['latin'], display: 'swap', variable: '--fuente' });
+const fuente = Outfit({ subsets: ['latin'], display: 'swap', variable: '--fuente' });
 
 export const metadata: Metadata = {
   title: 'Syndeo · Facturas',
@@ -16,7 +16,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#F5F3EE',
+  themeColor: '#8E72EF',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

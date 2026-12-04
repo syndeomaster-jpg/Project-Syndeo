@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useRequiere, useSesion } from '@/components/Sesion';
 import {
-  Cabecera, Cargando, IconoCamara, IconoCerrar, IconoCheck, IconoCompra, IconoDoc, IconoMas, IconoVenta, Pastilla,
-  Visor,
+  Cargando, EtiquetaTipo, IconoCamara, IconoCerrar, IconoCheck, IconoCompra, IconoDoc, IconoMas, IconoVenta, Marca,
+  Pastilla, Visor,
 } from '@/components/ui';
 import { prepararPagina, type Pagina } from '@/lib/imagen';
 import { BUCKET, fecha, mensajeError, sb } from '@/lib/supabase';
@@ -14,6 +14,11 @@ type Doc = { id: string; tipo: Tipo; estado: string; num_paginas: number; creado
 
 const POR_PAGINA = 30;
 const NOMBRE: Record<Tipo, string> = { compra: 'Compra', venta: 'Venta' };
+
+/** "Talleres García López SL" → "Talleres"; "Ana Pérez" → "Ana" */
+function nombreCorto(n: string): string {
+  return n.trim().split(/\s+/)[0] || n;
+}
 
 export default function Inicio() {
   const { listo, datos } = useRequiere('cliente');
@@ -33,6 +38,16 @@ export default function Inicio() {
   const [hayMas, setHayMas] = useState(false);
   const [abierto, setAbierto] = useState<Doc | null>(null);
   const cerrarVisor = useCallback(() => setAbierto(null), []);
+  const [mes, setMes] = useState<{ compra: number; venta: number } | null>(null);
+
+  const cargarMes = useCallback(async () => {
+    const d = new Date();
+    const inicio = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
+    const contar = (t: Tipo) =>
+      sb().from('documentos').select('id', { count: 'exact', head: true }).eq('tipo', t).gte('creado_en', inicio);
+    const [c, v] = await Promise.all([contar('compra'), contar('venta')]);
+    setMes({ compra: c.count ?? 0, venta: v.count ?? 0 });
+  }, []);
 
   const cargar = useCallback(async (desde = 0) => {
     const { data } = await sb()
@@ -46,8 +61,11 @@ export default function Inicio() {
   }, []);
 
   useEffect(() => {
-    if (listo) cargar();
-  }, [listo, cargar]);
+    if (listo) {
+      cargar();
+      cargarMes();
+    }
+  }, [listo, cargar, cargarMes]);
 
   useEffect(() => {
     if (!toast) return;
@@ -153,6 +171,7 @@ export default function Inicio() {
     cerrarHoja();
     setToast(`Factura de ${enviado} enviada`);
     cargar();
+    cargarMes();
   }
 
   if (!listo || !datos) return <Cargando />;
@@ -162,16 +181,36 @@ export default function Inicio() {
 
   return (
     <>
-      <Cabecera titulo={a.nombre} sub={datos.cliente?.nif} onSalir={salir} />
+      <header className="hero">
+        <div className="hero-in">
+          <div className="hero-barra">
+            <Marca pequena clara />
+            <button className="btn-pildora" onClick={salir}>Salir</button>
+          </div>
+          <p className="hero-asesoria">{a.nombre}</p>
+          <h1 className="hero-titulo">
+            Hola, <strong>{nombreCorto(datos.nombre)}</strong>
+          </h1>
+        </div>
+      </header>
 
       <main className="contenido">
-        <p className="saludo">Hola, {datos.nombre}</p>
-        <h1 className="pregunta">¿Qué factura vas a enviar?</h1>
+        <div className="resumen" aria-label="Este mes">
+          <div className="resumen-compra">
+            <div className="resumen-cifra num">{mes ? mes.compra : '–'}</div>
+            <div className="resumen-txt">{mes?.compra === 1 ? 'compra' : 'compras'} este mes</div>
+          </div>
+          <div className="resumen-venta">
+            <div className="resumen-cifra num">{mes ? mes.venta : '–'}</div>
+            <div className="resumen-txt">{mes?.venta === 1 ? 'venta' : 'ventas'} este mes</div>
+          </div>
+        </div>
 
+        <h2 className="titulo-seccion">¿Qué factura vas a enviar?</h2>
         <div className="eleccion">
           <button className="opcion opcion-compra" onClick={() => elegir('compra')} disabled={preparando}>
             <span className="opcion-cam"><IconoCamara size={20} /></span>
-            <span className="opcion-ico"><IconoCompra size={26} /></span>
+            <span className="opcion-orbe"><IconoCompra size={28} /></span>
             <span>
               <span className="opcion-nombre">Compra</span>
               <span className="opcion-desc">Me la ha hecho un proveedor</span>
@@ -179,7 +218,7 @@ export default function Inicio() {
           </button>
           <button className="opcion opcion-venta" onClick={() => elegir('venta')} disabled={preparando}>
             <span className="opcion-cam"><IconoCamara size={20} /></span>
-            <span className="opcion-ico"><IconoVenta size={26} /></span>
+            <span className="opcion-orbe"><IconoVenta size={28} /></span>
             <span>
               <span className="opcion-nombre">Venta</span>
               <span className="opcion-desc">La he hecho yo a un cliente</span>
@@ -189,16 +228,14 @@ export default function Inicio() {
 
         {error && paginas.length === 0 && <p className="aviso aviso-error">{error}</p>}
 
-        <div className="seccion-cab">
-          <h2 className="seccion-titulo">Enviadas</h2>
-        </div>
+        <h2 className="titulo-seccion">Enviadas</h2>
         <div className="libro">
           {docs === null && <Cargando />}
           {docs?.length === 0 && <div className="vacio">Aún no has enviado ninguna factura.</div>}
           {docs?.map((d) => (
             <button key={d.id} className="asiento" onClick={() => setAbierto(d)}>
               <span className={`asiento-ico ${d.tipo}`}>
-                {d.tipo === 'compra' ? <IconoCompra size={18} /> : <IconoVenta size={18} />}
+                {d.tipo === 'compra' ? <IconoCompra size={20} /> : <IconoVenta size={20} />}
               </span>
               <span className="asiento-txt">
                 <span className="asiento-titulo">{NOMBRE[d.tipo]}</span>
@@ -219,7 +256,7 @@ export default function Inicio() {
 
         {(a.telefono || a.email) && (
           <p className="contacto">
-            ¿Dudas? Contacta con tu asesoría:
+            <span>¿Dudas? Habla con tu asesoría</span>
             {a.telefono && <a href={`tel:${a.telefono.replace(/\s/g, '')}`}>Llamar</a>}
             {a.email && <a href={`mailto:${a.email}`}>Escribir</a>}
           </p>
@@ -238,7 +275,8 @@ export default function Inicio() {
           <div className="hoja">
             <div className="hoja-cab">
               <div className="hoja-titulo">
-                Factura de <span style={{ color: `var(--${tipo})` }}>{tipo}</span>
+                <EtiquetaTipo tipo={tipo} />
+                <span>{paginas.length > 1 ? `${paginas.length} páginas` : 'Revisa la foto'}</span>
               </div>
               <button className="btn-icono" onClick={cerrarHoja} disabled={subiendo} aria-label="Cancelar">
                 <IconoCerrar />
