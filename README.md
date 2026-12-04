@@ -46,7 +46,7 @@ Funciones expuestas (RPC): `comprobar_codigo`, `crear_cliente`, `regenerar_codig
 La otra aplicación (panel de la asesoría, programa contable…) puede leer de las mismas tablas:
 
 - **Facturas pendientes:** `documentos` con `estado = 'subido'`, sus páginas en `archivos.ruta` (bucket `facturas`).
-- **Marcar como recogida:** `update documentos set estado = 'recogido', recogido_en = now()`. El cliente lo ve como «Recibida por la asesoría».
+- **Marcar como recogida:** `update documentos set estado = 'recogido', recogido_en = now()`. El cliente lo ve como «Recibida».
 - Desde un servidor, con la clave `service_role` (nunca en el navegador); o con un usuario administrador, respetando RLS.
 
 ## Puesta en marcha

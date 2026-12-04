@@ -125,7 +125,7 @@ export function Cargando() {
 export function Pastilla({ estado }: { estado: string }) {
   const t: Record<string, [string, string]> = {
     subido: ['Enviada', 'p-neutra'],
-    recogido: ['Recibida por la asesoría', 'p-ok'],
+    recogido: ['Recibida', 'p-ok'],
     procesado: ['Contabilizada', 'p-ok'],
   };
   const [txt, cls] = t[estado] ?? [estado, 'p-neutra'];
