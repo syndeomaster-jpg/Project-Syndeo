@@ -71,7 +71,9 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     let vivo = true;
     sb()
       .auth.getSession()
-      .then(({ data }) => vivo && aplicar(data.session));
+      .then(({ data }) => {
+        if (vivo) aplicar(data.session);
+      });
     const { data: sub } = sb().auth.onAuthStateChange((evento, s) => {
       if (!vivo) return;
       if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT' || evento === 'USER_UPDATED' || evento === 'PASSWORD_RECOVERY') {
