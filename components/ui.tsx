@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BUCKET, sb } from '@/lib/supabase';
 
 /* ---------- Iconos (trazo 1.75, 24px) ---------- */
@@ -60,16 +60,40 @@ export const IconoDoc = ({ size }: IconProps) => (
 
 /* ---------- Marca ---------- */
 
+/* Geometría del imagotipo (la misma que los SVG del sistema de marca Syndeo) */
+const ARCO_SUP = 'M44 20A12 12 0 1 0 26.46 30.64';
+const ARCO_INF = 'M37.54 33.36A12 12 0 1 1 20 44';
+const LOGOTIPO =
+  'M18.25 40A7.5 6 0 1 0 10.75 46A7.5 6 0 1 1 3.25 52 M31.75 34V44A12 12 0 0 0 55.75 44M55.75 34V62A12 12 0 0 1 35.26 70.49 ' +
+  'M69.25 58V46A12 12 0 0 1 93.25 46V58M69.25 34V46 M118.75 34A12 12 0 1 0 118.75 58A12 12 0 1 0 118.75 34M130.75 14V58 ' +
+  'M144.25 46H168.25A12 12 0 1 0 165.44 53.71 M193.75 34A12 12 0 1 0 193.75 58A12 12 0 1 0 193.75 34';
+
+/** Imagotipo de Syndeo: símbolo de dos arcos + «syndeo». `clara` = versión en blanco para degradados. */
 export function Marca({ pequena = false, clara = false }: { pequena?: boolean; clara?: boolean }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const tinta = clara ? '#FFFFFF' : '#2B2652';
   return (
-    <span className={`marca${pequena ? ' marca-sm' : ''}${clara ? ' marca-clara' : ''}`}>
-      <span className="marca-signo" aria-hidden>
-        <svg viewBox="0 0 24 24" width="100%" height="100%">
-          <path d="M5 8h14M5 12h14M5 16h9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      </span>
-      Syndeo
-    </span>
+    <svg className="marca" viewBox="0 0 258.2 65" height={pequena ? 24 : 32} role="img" aria-label="Syndeo">
+      {!clara && (
+        <defs>
+          <linearGradient id={`${id}a`} gradientUnits="userSpaceOnUse" x1="46" y1="10" x2="30" y2="34">
+            <stop offset="0" stopColor="#F27AA8" />
+            <stop offset=".55" stopColor="#D06FD9" />
+            <stop offset="1" stopColor="#9B6FF0" />
+          </linearGradient>
+          <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="34" y1="30" x2="18" y2="56">
+            <stop offset="0" stopColor="#9B6FF0" />
+            <stop offset="1" stopColor="#6C7FF2" />
+          </linearGradient>
+        </defs>
+      )}
+      <g transform="translate(-13.73 -3.1) scale(0.886)" fill="none" strokeWidth={9} strokeLinecap="round">
+        <path d={ARCO_INF} stroke={clara ? tinta : `url(#${id}b)`} />
+        <path d={ARCO_SUP} stroke={clara ? tinta : `url(#${id}a)`} />
+      </g>
+      <path transform="translate(49.24 -10.75)" d={LOGOTIPO} fill="none" stroke={tinta} strokeWidth={6.5}
+        strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
