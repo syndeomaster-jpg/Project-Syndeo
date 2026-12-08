@@ -4,8 +4,13 @@ import { createClient } from '@supabase/supabase-js';
  * Lee una factura (fotos o PDF) con IA y devuelve sus datos para que el cliente los revise.
  * No guarda nada: los datos solo se guardan cuando el cliente los confirma.
  *
- * Modelo: Claude Haiku 5.5 vía Vercel AI Gateway, recibido y ejecutado en la UE (RGPD).
- * Autenticación con la pasarela: AI_GATEWAY_API_KEY si existe; si no, el token OIDC del despliegue.
+ * Proveedor de IA: el primero que tenga clave configurada (o el que indique LECTURA_PROVEEDOR):
+ *   gemini   → GEMINI_API_KEY    (Google AI Studio; en la UE el nivel gratuito no entrena con los datos)
+ *   mistral  → MISTRAL_API_KEY   (empresa y servidores en la UE)
+ *   deepseek → DEEPSEEK_API_KEY  (servidores en China: revisar RGPD antes de usarlo)
+ *   vercel   → AI_GATEWAY_API_KEY o el token OIDC del despliegue (necesita saldo comprado en Vercel)
+ * Todos hablan el mismo formato (chat completions compatible con OpenAI).
+ * El modelo se puede cambiar con MODELO_LECTURA.
  */
 
 export const runtime = 'nodejs';
@@ -13,8 +18,76 @@ export const maxDuration = 60;
 // La foto no sale de la UE: la función corre en Estocolmo (junto a Supabase, eu-north-1)
 export const preferredRegion = 'arn1';
 
-const PASARELA = 'https://eu.ai-gateway.vercel.sh/v1/chat/completions';
-const MODELO = process.env.MODELO_LECTURA ?? 'anthropic/claude-haiku-5.5';
+type Proveedor = {
+  nombre: 'gemini' | 'mistral' | 'deepseek' | 'vercel';
+  url: string;
+  clave: string;
+  modelo: string;
+  admitePdf: boolean;
+  imagenComoTexto: boolean; // Mistral recibe image_url como cadena
+  extra: Record<string, unknown>;
+};
+
+function elegirProveedor(req: Request): Proveedor | null {
+  const e = process.env;
+  const modelo = (porDefecto: string) => e.MODELO_LECTURA || porDefecto;
+  const opciones: Record<Proveedor['nombre'], () => Proveedor | null> = {
+    gemini: () =>
+      e.GEMINI_API_KEY
+        ? {
+            nombre: 'gemini',
+            url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+            clave: e.GEMINI_API_KEY,
+            modelo: modelo('gemini-flash-latest'),
+            admitePdf: false,
+            imagenComoTexto: false,
+            extra: {},
+          }
+        : null,
+    mistral: () =>
+      e.MISTRAL_API_KEY
+        ? {
+            nombre: 'mistral',
+            url: 'https://api.mistral.ai/v1/chat/completions',
+            clave: e.MISTRAL_API_KEY,
+            modelo: modelo('mistral-small-latest'),
+            admitePdf: false,
+            imagenComoTexto: true,
+            extra: {},
+          }
+        : null,
+    deepseek: () =>
+      e.DEEPSEEK_API_KEY
+        ? {
+            nombre: 'deepseek',
+            url: 'https://api.deepseek.com/chat/completions',
+            clave: e.DEEPSEEK_API_KEY,
+            modelo: modelo('deepseek-flash'),
+            admitePdf: false,
+            imagenComoTexto: false,
+            extra: {},
+          }
+        : null,
+    vercel: () => {
+      const clave = e.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || e.VERCEL_OIDC_TOKEN;
+      return clave
+        ? {
+            nombre: 'vercel',
+            url: 'https://ai-gateway.vercel.sh/v1/chat/completions',
+            clave,
+            modelo: modelo('anthropic/claude-haiku-5.5'),
+            admitePdf: true,
+            imagenComoTexto: false,
+            extra: { providerOptions: { gateway: { inferenceRegion: { scope: 'zone', geoRegion: 'eu' } } } },
+          }
+        : null;
+    },
+  };
+  const pedido = e.LECTURA_PROVEEDOR as Proveedor['nombre'] | undefined;
+  if (pedido && opciones[pedido]) return opciones[pedido]();
+  return opciones.gemini() ?? opciones.mistral() ?? opciones.deepseek() ?? opciones.vercel();
+}
+
 const MAX_PAGINAS = 4;
 const MAX_BYTES = 3_000_000; // en base64, por debajo del límite de 4,5 MB de las funciones
 
@@ -94,10 +167,12 @@ export async function POST(req: Request) {
   );
   if (!validas) return json(400, { error: 'PETICION_NO_VALIDA' });
 
-  // 3) Credencial de la pasarela de IA
-  const credencial =
-    process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
-  if (!credencial) return json(503, { error: 'IA_NO_DISPONIBLE' });
+  // 3) Proveedor de IA
+  const prov = elegirProveedor(req);
+  if (!prov) return json(503, { error: 'IA_NO_DISPONIBLE' });
+  if (!prov.admitePdf && paginas.some((p) => p.mime === 'application/pdf')) {
+    return json(415, { error: 'PDF_NO_SOPORTADO' });
+  }
 
   const papel =
     tipo === 'compra'
@@ -125,18 +200,19 @@ export async function POST(req: Request) {
         file: { filename: `factura-${i + 1}.pdf`, file_data: `data:application/pdf;base64,${p.datos}` },
       });
     } else {
-      contenido.push({ type: 'image_url', image_url: { url: `data:${p.mime};base64,${p.datos}` } });
+      const url = `data:${p.mime};base64,${p.datos}`;
+      contenido.push({ type: 'image_url', image_url: prov.imagenComoTexto ? url : { url } });
     }
   });
 
-  // 4) Llamada al modelo, en la UE. Si la pasarela no acepta el esquema estricto, se repite
+  // 4) Llamada al modelo. Si el proveedor no acepta el esquema estricto, se repite
   //    pidiendo el JSON en las instrucciones.
   const llamar = (conEsquema: boolean) =>
-    fetch(PASARELA, {
+    fetch(prov.url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${credencial}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${prov.clave}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: MODELO,
+        model: prov.modelo,
         temperature: 0,
         max_tokens: 800,
         messages: [
@@ -158,7 +234,7 @@ export async function POST(req: Request) {
         ...(conEsquema
           ? { response_format: { type: 'json_schema', json_schema: { name: 'factura', strict: true, schema: ESQUEMA } } }
           : {}),
-        providerOptions: { gateway: { inferenceRegion: { scope: 'zone', geoRegion: 'eu' } } },
+        ...prov.extra,
       }),
       signal: AbortSignal.timeout(50_000),
     });
@@ -174,7 +250,7 @@ export async function POST(req: Request) {
     return json(504, { error: 'IA_NO_RESPONDE' });
   }
   if (!respuesta.ok) {
-    console.error('extraer: pasarela', respuesta.status, (await respuesta.text()).slice(0, 500));
+    console.error('extraer:', prov.nombre, respuesta.status, (await respuesta.text()).slice(0, 500));
     return json(502, { error: 'IA_ERROR' });
   }
 

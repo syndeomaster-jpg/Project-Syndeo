@@ -117,6 +117,10 @@ export default function Inicio() {
           body: JSON.stringify({ tipo: t, paginas }),
         });
         if (id !== lecturaId.current) return; // llegó tarde: ya hay otra foto
+        if (r.status === 415 || r.status === 503) {
+          setEstadoLectura('sin_lectura'); // no se puede leer sola: el cliente escribe los datos
+          return;
+        }
         if (!r.ok) throw new Error(String(r.status));
         const { datos: l } = (await r.json()) as { datos: Lectura };
         setLectura(l);
@@ -464,8 +468,10 @@ export default function Inicio() {
               {estadoLectura === 'error' && (
                 <p className="aviso aviso-error">No hemos podido leer los datos. Escríbelos tú o repite la foto.</p>
               )}
-              {estadoLectura === 'sin_lectura' && pdf && (
-                <p className="aviso aviso-info">Este PDF es muy grande para leerlo solo: escribe los datos.</p>
+              {estadoLectura === 'sin_lectura' && hayDocumento && (
+                <p className="aviso aviso-info">
+                  {pdf ? 'Este PDF no se puede leer solo' : 'La lectura automática no está disponible ahora'}: escribe los datos.
+                </p>
               )}
               {estadoLectura === 'lista' && lectura && (!lectura.legible || !lectura.es_factura) && (
                 <div className="aviso aviso-error">
