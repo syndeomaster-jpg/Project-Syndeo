@@ -98,7 +98,8 @@ const ESQUEMA = {
   type: 'object',
   additionalProperties: false,
   required: [
-    'legible', 'es_factura', 'problema', 'tipo_detectado', 'contraparte_nombre', 'contraparte_nif',
+    'legible', 'es_factura', 'problema', 'tipo_detectado',
+    'emisor_nombre', 'emisor_nif', 'receptor_nombre', 'receptor_nif',
     'numero', 'fecha', 'base_imponible', 'cuota_iva', 'retencion', 'total',
   ],
   properties: {
@@ -106,8 +107,10 @@ const ESQUEMA = {
     es_factura: { type: 'boolean', description: 'false si el documento no es una factura ni un ticket o factura simplificada' },
     problema: { ...texto, description: 'Si no es legible o no es factura: qué pasa, en una frase corta en español para el cliente' },
     tipo_detectado: { ...texto, description: '"compra" si el cliente es el receptor; "venta" si el cliente es el emisor; null si no se sabe' },
-    contraparte_nombre: { ...texto, description: 'Nombre o razón social de la otra parte: el emisor en una compra, el receptor en una venta' },
-    contraparte_nif: { ...texto, description: 'NIF/CIF/NIE de la otra parte, sin espacios ni guiones' },
+    emisor_nombre: { ...texto, description: 'Nombre o razón social de quien emite la factura' },
+    emisor_nif: { ...texto, description: 'NIF/CIF/NIE del emisor, sin espacios ni guiones' },
+    receptor_nombre: { ...texto, description: 'Nombre o razón social de quien recibe la factura (el cliente de la factura)' },
+    receptor_nif: { ...texto, description: 'NIF/CIF/NIE del receptor, sin espacios ni guiones' },
     numero: { ...texto, description: 'Número de factura tal como aparece' },
     fecha: { ...texto, description: 'Fecha de expedición en formato AAAA-MM-DD' },
     base_imponible: { ...texto, description: 'Suma de bases imponibles. Número con punto decimal y 2 decimales, sin separador de miles, p. ej. 1234.50' },
@@ -174,22 +177,12 @@ export async function POST(req: Request) {
     return json(415, { error: 'PDF_NO_SOPORTADO' });
   }
 
-  const papel =
-    tipo === 'compra'
-      ? 'Es una factura de COMPRA: el cliente es el RECEPTOR (quien paga). La contraparte es el EMISOR (el proveedor).'
-      : 'Es una factura de VENTA: el cliente es el EMISOR (quien la ha hecho). La contraparte es el RECEPTOR (su cliente).';
-
   const instrucciones = [
-    'Eres un asistente de una asesoría contable española. Lee la factura de las imágenes y extrae sus datos.',
+    'Lee esta factura española y extrae sus datos.',
     `El cliente de la asesoría es «${cliente.nombre}», NIF ${cliente.nif}.`,
-    papel,
-    'Reglas:',
-    '- Devuelve null en cualquier campo que no se lea con seguridad. No inventes ni deduzcas datos que no estén escritos.',
-    '- Importes con punto decimal y dos decimales, sin símbolo ni separador de miles (1.234,50 € → 1234.50).',
-    '- Si hay varios tipos de IVA, suma las bases y suma las cuotas.',
-    '- La fecha es la de expedición de la factura, en AAAA-MM-DD.',
-    '- tipo_detectado: si el NIF o el nombre del cliente aparece como emisor, es venta; si aparece como receptor, es compra.',
-    '- Si varias imágenes son páginas de la misma factura, trátalas como un único documento.',
+    'Reglas: null si un dato no se lee con seguridad, sin inventar. Importes con punto decimal y 2 decimales, sin símbolo ni miles (1.234,50 € → 1234.50).',
+    'Con varios tipos de IVA, suma bases y cuotas. Fecha de expedición en AAAA-MM-DD. Varias imágenes = páginas de una misma factura.',
+    'tipo_detectado: "venta" si el cliente es el emisor, "compra" si es el receptor, null si no aparece.',
   ].join('\n');
 
   const contenido: unknown[] = [{ type: 'text', text: instrucciones }];
@@ -205,7 +198,15 @@ export async function POST(req: Request) {
     }
   });
 
-  // 4) Llamada al modelo. Si el proveedor no acepta el esquema estricto, se repite
+  // 4) Límite diario de lecturas del cliente (lo fija cada asesoría)
+  const { error: eLimite } = await sb.rpc('registrar_lectura_ia');
+  if (eLimite) {
+    return eLimite.message?.includes('LIMITE_LECTURAS')
+      ? json(429, { error: 'LIMITE_LECTURAS' })
+      : json(403, { error: 'NO_AUTORIZADO' });
+  }
+
+  // 5) Llamada al modelo. Si el proveedor no acepta el esquema estricto, se repite
   //    pidiendo el JSON en las instrucciones.
   const llamar = (conEsquema: boolean) =>
     fetch(prov.url, {
@@ -214,7 +215,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         model: prov.modelo,
         temperature: 0,
-        max_tokens: 800,
+        max_tokens: 600,
         messages: [
           {
             role: 'user',
@@ -287,8 +288,10 @@ function limpiar(d: Record<string, unknown>) {
     es_factura: d.es_factura !== false,
     problema: cadena(d.problema),
     tipo_detectado: d.tipo_detectado === 'compra' || d.tipo_detectado === 'venta' ? d.tipo_detectado : null,
-    contraparte_nombre: cadena(d.contraparte_nombre),
-    contraparte_nif: cadena(d.contraparte_nif)?.toUpperCase().replace(/[^A-Z0-9]/g, '') || null,
+    emisor_nombre: cadena(d.emisor_nombre),
+    emisor_nif: cadena(d.emisor_nif)?.toUpperCase().replace(/[^A-Z0-9]/g, '') || null,
+    receptor_nombre: cadena(d.receptor_nombre),
+    receptor_nif: cadena(d.receptor_nif)?.toUpperCase().replace(/[^A-Z0-9]/g, '') || null,
     numero: cadena(d.numero),
     fecha: fecha(d.fecha),
     base_imponible: importe(d.base_imponible),

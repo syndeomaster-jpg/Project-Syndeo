@@ -411,14 +411,34 @@ function DatosAsesoria({
   const [nombre, setNombre] = useState(inicial.nombre);
   const [email, setEmail] = useState(inicial.email ?? '');
   const [telefono, setTelefono] = useState(inicial.telefono ?? '');
+  const [limite, setLimite] = useState('');
+  const [lecturasMes, setLecturasMes] = useState<number | null>(null);
   const [estado, setEstado] = useState<'' | 'guardando' | 'ok' | 'error'>('');
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await sb().from('asesorias').select('limite_lecturas_dia').eq('id', id).maybeSingle();
+      if (data) setLimite(String(data.limite_lecturas_dia));
+      const d = new Date();
+      const { count } = await sb()
+        .from('lecturas_ia')
+        .select('id', { count: 'exact', head: true })
+        .gte('creado_en', new Date(d.getFullYear(), d.getMonth(), 1).toISOString());
+      setLecturasMes(count ?? 0);
+    })();
+  }, [id]);
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     setEstado('guardando');
     const { error } = await sb()
       .from('asesorias')
-      .update({ nombre: nombre.trim(), email_contacto: email.trim() || null, telefono_contacto: telefono.trim() || null })
+      .update({
+        nombre: nombre.trim(),
+        email_contacto: email.trim() || null,
+        telefono_contacto: telefono.trim() || null,
+        ...(limite.trim() ? { limite_lecturas_dia: Math.max(0, Math.min(10000, parseInt(limite, 10) || 0)) } : {}),
+      })
       .eq('id', id);
     if (error) return setEstado('error');
     await alGuardar();
@@ -441,6 +461,14 @@ function DatosAsesoria({
       <div className="campo">
         <label htmlFor="at">Teléfono de contacto</label>
         <input id="at" type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+      </div>
+      <div className="campo">
+        <label htmlFor="al">Lecturas automáticas por cliente y día</label>
+        <input id="al" inputMode="numeric" value={limite} onChange={(e) => setLimite(e.target.value.replace(/\D/g, ''))} />
+        <span className="sub">
+          Al llegar al límite, el cliente escribe los datos a mano ese día.
+          {lecturasMes !== null && ` Este mes: ${lecturasMes} lecturas.`}
+        </span>
       </div>
       <button className="btn" disabled={estado === 'guardando'}>
         {estado === 'guardando' ? <span className="spinner" /> : 'Guardar'}

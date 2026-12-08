@@ -34,7 +34,7 @@ function datosDe(d: Doc): DatosDoc | null {
   return Array.isArray(d.datos_factura) ? d.datos_factura[0] ?? null : d.datos_factura;
 }
 
-type EstadoLectura = 'leyendo' | 'lista' | 'sin_lectura' | 'error';
+type EstadoLectura = 'leyendo' | 'lista' | 'sin_lectura' | 'limite' | 'error';
 
 export default function Inicio() {
   const { listo, datos } = useRequiere('cliente');
@@ -117,6 +117,10 @@ export default function Inicio() {
           body: JSON.stringify({ tipo: t, paginas }),
         });
         if (id !== lecturaId.current) return; // llegó tarde: ya hay otra foto
+        if (r.status === 429) {
+          setEstadoLectura('limite');
+          return;
+        }
         if (r.status === 415 || r.status === 503) {
           setEstadoLectura('sin_lectura'); // no se puede leer sola: el cliente escribe los datos
           return;
@@ -124,7 +128,7 @@ export default function Inicio() {
         if (!r.ok) throw new Error(String(r.status));
         const { datos: l } = (await r.json()) as { datos: Lectura };
         setLectura(l);
-        const nuevos = camposDesdeLectura(l);
+        const nuevos = camposDesdeLectura(l, t);
         setCampos((prev) => {
           const c = { ...prev };
           (Object.keys(nuevos) as Campo[]).forEach((k) => {
@@ -144,9 +148,22 @@ export default function Inicio() {
   useEffect(() => {
     if (!tipo || (fotos.length === 0 && !pdf)) return;
     leer(tipo, fotos, pdf);
-    // al cambiar las páginas, el fichero o el tipo (compra/venta cambia quién es la contraparte)
+    // solo al cambiar las páginas o el fichero: el cambio de tipo no gasta otra lectura
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fotos, pdf, tipo]);
+  }, [fotos, pdf]);
+
+  /** Compra ↔ venta: la contraparte pasa a ser el otro lado de la factura, sin volver a leer. */
+  function cambiarTipo(nuevo: Tipo) {
+    setTipo(nuevo);
+    setConfirmado(false);
+    if (!lectura) return;
+    const c = camposDesdeLectura(lectura, nuevo);
+    setCampos((prev) => ({
+      ...prev,
+      ...(tocados.current.has('contraparte_nombre') ? {} : { contraparte_nombre: c.contraparte_nombre }),
+      ...(tocados.current.has('contraparte_nif') ? {} : { contraparte_nif: c.contraparte_nif }),
+    }));
+  }
 
   /** En el móvil abre la cámara; en el ordenador, el selector de ficheros (foto o PDF). */
   function abrirCaptura(modo: 'nueva' | 'anadir' | 'repetir') {
@@ -281,7 +298,7 @@ export default function Inicio() {
             nombre_original: pdf?.nombre ?? 'factura.pdf',
           },
         ],
-        p_datos: datosParaGuardar(campos, lectura, pdf ? 1 : fotos.length),
+        p_datos: datosParaGuardar(campos, lectura, pdf ? 1 : fotos.length, tipo),
       });
       if (eRegistro) throw eRegistro;
     } catch (err) {
@@ -465,6 +482,9 @@ export default function Inicio() {
               {estadoLectura === 'leyendo' && (
                 <p className="aviso aviso-info"><span className="spinner spinner-sm" /> Leyendo la factura…</p>
               )}
+              {estadoLectura === 'limite' && (
+                <p className="aviso aviso-info">Has llegado al límite de lecturas automáticas de hoy: escribe los datos.</p>
+              )}
               {estadoLectura === 'error' && (
                 <p className="aviso aviso-error">No hemos podido leer los datos. Escríbelos tú o repite la foto.</p>
               )}
@@ -483,7 +503,7 @@ export default function Inicio() {
               {estadoLectura === 'lista' && lectura?.tipo_detectado && lectura.tipo_detectado !== tipo && (
                 <div className="aviso aviso-alerta">
                   Parece una factura de <strong>{lectura.tipo_detectado}</strong>, no de {tipo}.{' '}
-                  <button className="btn-texto" onClick={() => { setTipo(otroTipo); setConfirmado(false); }}>
+                  <button className="btn-texto" onClick={() => cambiarTipo(otroTipo)}>
                     Cambiar a {otroTipo}
                   </button>
                 </div>

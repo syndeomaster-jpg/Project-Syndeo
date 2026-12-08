@@ -8,8 +8,10 @@ export type Lectura = {
   es_factura: boolean;
   problema: string | null;
   tipo_detectado: Tipo | null;
-  contraparte_nombre: string | null;
-  contraparte_nif: string | null;
+  emisor_nombre: string | null;
+  emisor_nif: string | null;
+  receptor_nombre: string | null;
+  receptor_nif: string | null;
   numero: string | null;
   fecha: string | null;
   base_imponible: string | null;
@@ -89,10 +91,12 @@ export function nifLimpio(v: string): string {
   return v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-export function camposDesdeLectura(l: Lectura): Campos {
+/** La contraparte es quien emite la factura en una compra, y quien la recibe en una venta. */
+export function camposDesdeLectura(l: Lectura, tipo: Tipo): Campos {
+  const compra = tipo === 'compra';
   return {
-    contraparte_nombre: l.contraparte_nombre ?? '',
-    contraparte_nif: l.contraparte_nif ?? '',
+    contraparte_nombre: (compra ? l.emisor_nombre : l.receptor_nombre) ?? '',
+    contraparte_nif: (compra ? l.emisor_nif : l.receptor_nif) ?? '',
     numero: l.numero ?? '',
     fecha: l.fecha ?? '',
     base_imponible: importeAlCampo(l.base_imponible),
@@ -125,7 +129,7 @@ export function problemas(c: Campos, tipo: Tipo): string[] {
 }
 
 /** Los datos tal como los recibe registrar_factura. */
-export function datosParaGuardar(c: Campos, lectura: Lectura | null, numPaginas: number) {
+export function datosParaGuardar(c: Campos, lectura: Lectura | null, numPaginas: number, tipo: Tipo) {
   const valores = {
     numero: c.numero.trim(),
     fecha: c.fecha,
@@ -138,7 +142,7 @@ export function datosParaGuardar(c: Campos, lectura: Lectura | null, numPaginas:
   };
   let origen: 'ia' | 'ia_corregido' | 'manual' = 'manual';
   if (lectura) {
-    const ia = camposDesdeLectura(lectura);
+    const ia = camposDesdeLectura(lectura, tipo);
     const igual = (Object.keys(ia) as Campo[]).every((k) =>
       IMPORTES.includes(k)
         ? (campoAImporte(ia[k]) ?? null) === (campoAImporte(c[k]) ?? null)

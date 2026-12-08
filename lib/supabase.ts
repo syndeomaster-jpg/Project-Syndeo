@@ -37,6 +37,7 @@ export function mensajeError(e: unknown): string {
     DUPLICADO: 'Esta factura ya la habías enviado.',
     DATOS_INCOMPLETOS: 'Faltan datos de la factura: proveedor o cliente, número, fecha y total.',
     FECHA_NO_VALIDA: 'La fecha de la factura no es válida.',
+    LIMITE_LECTURAS: 'Has llegado al límite de lecturas automáticas de hoy.',
     IMPORTE_NO_VALIDO: 'Algún importe no es válido. Usa solo números y coma para los céntimos.',
     NO_AUTORIZADO: 'No tienes permiso para hacer esto.',
     CLIENTE_NO_PENDIENTE: 'Este cliente ya activó su cuenta.',

@@ -9,7 +9,7 @@ export type Foto = {
 };
 
 const LADO_MAX = 2200; // calidad del PDF que se guarda
-const LADO_IA = 1600; // copia más ligera para la lectura con IA
+const LADO_IA = 1280; // copia más ligera para la IA: menos tokens, se sigue leyendo bien
 export const TAMANO_MAX = 15 * 1024 * 1024;
 
 export async function huella(blob: Blob): Promise<string> {
@@ -86,7 +86,7 @@ async function aBase64(blob: Blob): Promise<string> {
 export async function paginasParaIa(fotos: Foto[]): Promise<{ mime: string; datos: string }[]> {
   const salida: { mime: string; datos: string }[] = [];
   for (const f of fotos.slice(0, 4)) {
-    const ligera = Math.max(f.ancho, f.alto) > LADO_IA ? (await aJpeg(f.jpeg, LADO_IA, 0.8)).jpeg : f.jpeg;
+    const ligera = Math.max(f.ancho, f.alto) > LADO_IA ? (await aJpeg(f.jpeg, LADO_IA, 0.75)).jpeg : f.jpeg;
     salida.push({ mime: 'image/jpeg', datos: await aBase64(ligera) });
   }
   return salida;
