@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BUCKET, sb } from '@/lib/supabase';
 import { euros, fechaCorta } from '@/lib/factura';
+import { fotosDePdf } from '@/lib/pdf';
 
 /* ---------- Iconos (trazo 1.75, 24px) ---------- */
 
@@ -167,7 +168,7 @@ export function EtiquetaTipo({ tipo }: { tipo: string }) {
   );
 }
 
-/* ---------- Visor de una factura (URLs firmadas, 5 min) ---------- */
+/* ---------- Visor de una factura: datos + foto (URLs firmadas, 5 min) ---------- */
 
 type Archivo = { ruta: string; mime_type: string; pagina: number };
 type DatosVisor = {
@@ -181,15 +182,28 @@ type DatosVisor = {
   total: number;
   cuadra: boolean;
 };
+type Pieza = { url: string; pdf: boolean; fotos: string[]; descarga: string | null };
+
+function nombreDescarga(df: DatosVisor | null, tipo: string, i: number, n: number): string {
+  const base = df ? `${tipo === 'venta' ? 'Venta' : 'Compra'} ${df.numero} ${df.contraparte_nombre}` : 'Factura';
+  const limpio = base.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return `${limpio}${n > 1 ? ` (${i + 1})` : ''}.pdf`;
+}
 
 export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; titulo: ReactNode; onCerrar: () => void }) {
-  const [urls, setUrls] = useState<{ url: string; pdf: boolean }[] | null>(null);
+  const [piezas, setPiezas] = useState<Pieza[] | null>(null);
   const [error, setError] = useState(false);
   const [df, setDf] = useState<DatosVisor | null>(null);
   const [tipoDoc, setTipoDoc] = useState<string>('compra');
 
   useEffect(() => {
     let vivo = true;
+    const locales: string[] = [];
+    const local = (b: Blob) => {
+      const u = URL.createObjectURL(b);
+      locales.push(u);
+      return u;
+    };
     (async () => {
       const { data: d } = await sb()
         .from('documentos')
@@ -210,21 +224,31 @@ export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; 
       const lista = data as Archivo[];
       const { data: firmadas, error: e2 } = await sb()
         .storage.from(BUCKET)
-        .createSignedUrls(
-          lista.map((a) => a.ruta),
-          300,
-        );
+        .createSignedUrls(lista.map((a) => a.ruta), 300);
       if (e2 || !firmadas) return vivo && setError(true);
-      if (vivo)
-        setUrls(
-          firmadas.map((f, i) => ({ url: f.signedUrl ?? '', pdf: lista[i].mime_type === 'application/pdf' })),
-        );
+
+      const res = await Promise.all(
+        lista.map(async (a, i): Promise<Pieza> => {
+          const url = firmadas[i].signedUrl ?? '';
+          if (a.mime_type !== 'application/pdf') return { url, pdf: false, fotos: [url], descarga: null };
+          try {
+            const { data: blob } = await sb().storage.from(BUCKET).download(a.ruta);
+            if (!blob) throw new Error('sin fichero');
+            const fotos = fotosDePdf(new Uint8Array(await blob.arrayBuffer())).map(local);
+            return { url, pdf: true, fotos, descarga: local(blob) };
+          } catch {
+            return { url, pdf: true, fotos: [], descarga: null };
+          }
+        }),
+      );
+      if (vivo) setPiezas(res);
     })();
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onCerrar();
     window.addEventListener('keydown', esc);
     return () => {
       vivo = false;
       window.removeEventListener('keydown', esc);
+      locales.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [documentoId, onCerrar]);
 
@@ -258,18 +282,30 @@ export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; 
             <p className="aviso aviso-alerta">La base, el IVA y la retención no suman el total.</p>
           )}
           {error && <p className="aviso aviso-error">No se ha podido abrir la factura.</p>}
-          {!error && !urls && <Cargando />}
-          {urls?.map((u, i) =>
-            u.pdf ? (
-              <a key={i} className="visor-pdf" href={u.url} target="_blank" rel="noreferrer">
-                <IconoDoc size={28} />
-                <span>Ver la factura (PDF){urls.length > 1 ? `, archivo ${i + 1}` : ''}</span>
-              </a>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={i} src={u.url} alt={`Página ${i + 1}`} className="visor-img" />
-            ),
-          )}
+          {!error && !piezas && <Cargando />}
+          {piezas?.map((p, i) => (
+            <div key={i} className="visor-pieza">
+              {p.fotos.map((src, j) => (
+                <a key={j} href={src} target="_blank" rel="noreferrer" className="visor-foto">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={src} alt={`Foto de la factura, página ${j + 1}`} className="visor-img" />
+                </a>
+              ))}
+              {p.pdf && (
+                <div className="visor-acciones">
+                  <a className="btn btn-sec btn-peq" href={p.url} target="_blank" rel="noreferrer">
+                    <IconoDoc size={18} /> Abrir PDF
+                  </a>
+                  {p.descarga && (
+                    <a className="btn btn-sec btn-peq" href={p.descarga}
+                      download={nombreDescarga(df, tipoDoc, i, piezas?.length ?? 1)}>
+                      Descargar
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </div>

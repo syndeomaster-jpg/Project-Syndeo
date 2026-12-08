@@ -73,3 +73,29 @@ export function fotosAPdf(paginas: PaginaJpeg[]): Blob {
 
   return new Blob(trozos as BlobPart[], { type: 'application/pdf' });
 }
+
+/**
+ * Devuelve las fotos JPEG de un PDF hecho por fotosAPdf, en orden de página, para enseñarlas como imagen
+ * (los móviles no muestran PDF dentro de la página).
+ * Solo acepta PDFs en los que cada página es una foto a página completa; con cualquier otro PDF
+ * (por ejemplo una factura digital subida tal cual) devuelve [] y se ofrece abrir el PDF.
+ */
+export function fotosDePdf(pdf: Uint8Array): Blob[] {
+  // latin1: un carácter por byte, así los índices del texto coinciden con los del binario
+  const txt = new TextDecoder('latin1').decode(pdf);
+  const paginas = (txt.match(/\/Type \/Page /g) ?? []).length;
+  const dibujos = (txt.match(/q [\d.]+ 0 0 [\d.]+ 0 0 cm \/Im\d+ Do Q/g) ?? []).length;
+  if (paginas === 0 || dibujos !== paginas) return [];
+
+  const fotos: Blob[] = [];
+  const re = /\/Filter \/DCTDecode \/Length (\d+) >>\nstream\n/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(txt))) {
+    const inicio = m.index + m[0].length;
+    const fin = inicio + Number(m[1]);
+    if (fin > pdf.length || pdf[inicio] !== 0xff || pdf[inicio + 1] !== 0xd8) return [];
+    fotos.push(new Blob([pdf.slice(inicio, fin) as BlobPart], { type: 'image/jpeg' }));
+    re.lastIndex = fin;
+  }
+  return fotos.length === paginas ? fotos : [];
+}

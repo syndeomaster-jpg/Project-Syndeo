@@ -375,7 +375,7 @@ export default function Inicio() {
 
         {error && !tipo && <p className="aviso aviso-error">{error}</p>}
 
-        <h2 className="titulo-seccion">Enviadas</h2>
+        <h2 className="titulo-seccion">Mis facturas</h2>
         <div className="libro">
           {docs === null && <Cargando />}
           {docs?.length === 0 && <div className="vacio">Aún no has enviado ninguna factura.</div>}

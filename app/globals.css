@@ -290,7 +290,11 @@ a { color: inherit; }
 .hoja-visor { max-width: 780px; }
 .visor-cuerpo { overflow: auto; padding: 0 18px 18px; display: flex; flex-direction: column; gap: 12px; }
 .visor-img { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--cristal-linea); background: #fff; }
-.visor-pdf { display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: 16px; text-decoration: none; font-weight: 600; color: var(--lila-texto); background: rgba(155, 111, 240, 0.08); }
+.visor-pieza { display: flex; flex-direction: column; gap: 10px; }
+.visor-foto { display: block; border-radius: 16px; }
+.visor-foto:focus-visible { outline: 2px solid var(--lila-texto); outline-offset: 3px; }
+.visor-acciones { display: flex; gap: 10px; }
+.visor-acciones .btn { flex: 1; text-decoration: none; }
 
 /* ---------- Confirmación ---------- */
 .toast {
