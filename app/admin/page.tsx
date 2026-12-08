@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRequiere, useSesion } from '@/components/Sesion';
 import { BarraAdmin, Cargando, EtiquetaTipo, IconoCerrar, IconoMas, Pastilla, Visor } from '@/components/ui';
 import { fecha, mensajeError, sb } from '@/lib/supabase';
+import { euros, fechaCorta } from '@/lib/factura';
 
 type Pestana = 'facturas' | 'clientes' | 'asesoria';
 
@@ -19,6 +20,7 @@ type Cliente = {
   documentos: { count: number }[];
 };
 
+type DatosFila = { numero: string; fecha: string; contraparte_nombre: string; total: number; cuadra: boolean };
 type Factura = {
   id: string;
   tipo: string;
@@ -26,7 +28,11 @@ type Factura = {
   num_paginas: number;
   creado_en: string;
   clientes: { nombre: string; nif: string } | null;
+  datos_factura: DatosFila | DatosFila[] | null;
 };
+function datosFila(f: Factura): DatosFila | null {
+  return Array.isArray(f.datos_factura) ? f.datos_factura[0] ?? null : f.datos_factura;
+}
 
 type CodigoNuevo = { nombre: string; codigo: string; caduca_en: string };
 
@@ -88,7 +94,7 @@ function Facturas({ clientes }: { clientes: Cliente[] }) {
 
   const cargar = useCallback(
     async (desde = 0) => {
-      let q = sb().from('documentos').select('id, tipo, estado, num_paginas, creado_en, clientes(nombre, nif)');
+      let q = sb().from('documentos').select('id, tipo, estado, num_paginas, creado_en, clientes(nombre, nif), datos_factura(numero, fecha, contraparte_nombre, total, cuadra)');
       if (tipo) q = q.eq('tipo', tipo);
       if (cliente) q = q.eq('cliente_id', cliente);
       const { data } = await q.order('creado_en', { ascending: false }).range(desde, desde + POR_PAGINA - 1);
@@ -134,13 +140,17 @@ function Facturas({ clientes }: { clientes: Cliente[] }) {
                 <th>Recibida</th>
                 <th>Cliente</th>
                 <th>Tipo</th>
-                <th>Págs.</th>
+                <th>Proveedor / cliente</th>
+                <th>Nº y fecha</th>
+                <th className="dcha">Total</th>
                 <th>Estado</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {lista.map((f) => (
+              {lista.map((f) => {
+                const d = datosFila(f);
+                return (
                 <tr key={f.id}>
                   <td className="num">{fecha(f.creado_en)}</td>
                   <td>
@@ -148,13 +158,22 @@ function Facturas({ clientes }: { clientes: Cliente[] }) {
                     <div className="sub num">{f.clientes?.nif}</div>
                   </td>
                   <td><EtiquetaTipo tipo={f.tipo} /></td>
-                  <td className="num">{f.num_paginas}</td>
+                  <td>{d?.contraparte_nombre ?? <span className="sub">Sin datos</span>}</td>
+                  <td className="num">
+                    {d?.numero ?? '–'}
+                    {d && <div className="sub">{fechaCorta(d.fecha)}</div>}
+                  </td>
+                  <td className="num dcha">
+                    {d ? euros(d.total) : '–'}
+                    {d && !d.cuadra && <div className="sub alerta">No cuadra</div>}
+                  </td>
                   <td><Pastilla estado={f.estado} /></td>
                   <td className="acciones">
                     <button className="btn btn-sec btn-peq" onClick={() => setAbierta(f)}>Ver</button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

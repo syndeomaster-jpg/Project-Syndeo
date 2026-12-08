@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BUCKET, sb } from '@/lib/supabase';
+import { euros, fechaCorta } from '@/lib/factura';
 
 /* ---------- Iconos (trazo 1.75, 24px) ---------- */
 
@@ -169,14 +170,37 @@ export function EtiquetaTipo({ tipo }: { tipo: string }) {
 /* ---------- Visor de una factura (URLs firmadas, 5 min) ---------- */
 
 type Archivo = { ruta: string; mime_type: string; pagina: number };
+type DatosVisor = {
+  numero: string;
+  fecha: string;
+  contraparte_nombre: string;
+  contraparte_nif: string | null;
+  base_imponible: number | null;
+  cuota_iva: number | null;
+  retencion: number | null;
+  total: number;
+  cuadra: boolean;
+};
 
 export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; titulo: ReactNode; onCerrar: () => void }) {
   const [urls, setUrls] = useState<{ url: string; pdf: boolean }[] | null>(null);
   const [error, setError] = useState(false);
+  const [df, setDf] = useState<DatosVisor | null>(null);
+  const [tipoDoc, setTipoDoc] = useState<string>('compra');
 
   useEffect(() => {
     let vivo = true;
     (async () => {
+      const { data: d } = await sb()
+        .from('documentos')
+        .select('tipo, datos_factura(numero, fecha, contraparte_nombre, contraparte_nif, base_imponible, cuota_iva, retencion, total, cuadra)')
+        .eq('id', documentoId)
+        .maybeSingle();
+      if (vivo && d) {
+        const x = (d as unknown as { tipo: string; datos_factura: DatosVisor | DatosVisor[] | null });
+        setTipoDoc(x.tipo);
+        setDf(Array.isArray(x.datos_factura) ? x.datos_factura[0] ?? null : x.datos_factura);
+      }
       const { data, error } = await sb()
         .from('archivos')
         .select('ruta, mime_type, pagina')
@@ -214,13 +238,32 @@ export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; 
           </button>
         </div>
         <div className="visor-cuerpo">
+          {df && (
+            <dl className="datos-factura">
+              <dt>{tipoDoc === 'venta' ? 'Cliente' : 'Proveedor'}</dt>
+              <dd>{df.contraparte_nombre}</dd>
+              {df.contraparte_nif && (<><dt>NIF</dt><dd className="num">{df.contraparte_nif}</dd></>)}
+              <dt>Nº de factura</dt>
+              <dd className="num">{df.numero}</dd>
+              <dt>Fecha</dt>
+              <dd className="num">{fechaCorta(df.fecha)}</dd>
+              {df.base_imponible !== null && (<><dt>Base imponible</dt><dd className="num">{euros(df.base_imponible)}</dd></>)}
+              {df.cuota_iva !== null && (<><dt>IVA</dt><dd className="num">{euros(df.cuota_iva)}</dd></>)}
+              {df.retencion !== null && Number(df.retencion) !== 0 && (<><dt>Retención IRPF</dt><dd className="num">−{euros(df.retencion)}</dd></>)}
+              <dt className="dt-total">Total</dt>
+              <dd className="dd-total num">{euros(df.total)}</dd>
+            </dl>
+          )}
+          {df && !df.cuadra && (
+            <p className="aviso aviso-alerta">La base, el IVA y la retención no suman el total.</p>
+          )}
           {error && <p className="aviso aviso-error">No se ha podido abrir la factura.</p>}
           {!error && !urls && <Cargando />}
           {urls?.map((u, i) =>
             u.pdf ? (
               <a key={i} className="visor-pdf" href={u.url} target="_blank" rel="noreferrer">
                 <IconoDoc size={28} />
-                <span>Abrir PDF{urls.length > 1 ? ` · página ${i + 1}` : ''}</span>
+                <span>Ver la factura (PDF){urls.length > 1 ? `, archivo ${i + 1}` : ''}</span>
               </a>
             ) : (
               // eslint-disable-next-line @next/next/no-img-element

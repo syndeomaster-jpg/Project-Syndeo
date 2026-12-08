@@ -9,11 +9,14 @@ App web para que los clientes de una asesoría envíen sus facturas con una foto
 | Quién | Qué hace |
 |---|---|
 | **Administrador de la asesoría** (`/admin`) | Da de alta clientes (nombre o razón social, NIF/CIF, email, teléfono) → recibe un **código de activación** de un solo uso (30 días) para enviárselo. Ve las facturas recibidas, filtra por tipo y cliente, da de baja clientes y edita los datos de contacto de la asesoría. |
-| **Cliente** (`/inicio`) | Activa su cuenta con el código (`/activar`), elige **Compra** o **Venta** y se abre la cámara (en ordenador, el selector de ficheros: foto o PDF). Puede añadir páginas, revisa y envía. Ve el listado de lo que ha enviado y su estado. |
+| **Cliente** (`/inicio`) | Activa su cuenta con el código (`/activar`), elige **Compra** o **Venta** y se abre la cámara (en ordenador, el selector de ficheros: foto o PDF). La IA lee la factura y rellena los datos; el cliente revisa la foto y los datos, puede repetir la foto, añadir páginas o corregir cualquier campo, y confirma. Solo entonces se guarda: la factura en PDF y sus datos. |
 
 Detalles:
 
-- Las fotos se comprimen en el navegador (JPEG, lado máximo 2200 px) antes de subir.
+- Las fotos se comprimen en el navegador (JPEG, lado máximo 2200 px) y se unen en **un PDF por factura** (una página por foto, sin librerías: `lib/pdf.ts`).
+- **Lectura con IA** (`app/api/extraer`): Claude Haiku 5.5 a través de Vercel AI Gateway, recibido y ejecutado **en la UE** (`eu.ai-gateway.vercel.sh` + `inferenceRegion: eu`). Solo acepta clientes con sesión activa. No guarda nada: devuelve los datos para que el cliente los revise. Se autentica con el token OIDC del despliegue (o `AI_GATEWAY_API_KEY` si se define). El modelo se puede cambiar con la variable `MODELO_LECTURA`.
+- **Datos de la factura** (`datos_factura`): proveedor o cliente, NIF, número, fecha, base, IVA, retención y total, en `numeric(14,2)` (nunca coma flotante). Se guarda también lo que leyó la IA y si el cliente lo corrigió (`origen`: `ia`, `ia_corregido`, `manual`), y si los importes cuadran (`cuadra`).
+- No se puede guardar dos veces la misma factura: mismo número y mismo NIF de la contraparte, o el mismo fichero.
 - Cada fichero lleva su huella SHA-256: la misma factura no se puede enviar dos veces.
 - Los ficheros van a un bucket **privado** (`facturas/{asesoria}/{cliente}/{documento}/{página}`) y solo se ven con URLs firmadas de 5 minutos.
 - Toda la seguridad está en la base de datos (políticas RLS + funciones): cada cliente ve solo lo suyo; cada administrador, solo su asesoría.
@@ -36,16 +39,16 @@ supabase/migrations/ esquema completo de la base de datos
 
 ## Modelo de datos
 
-`asesorias` → `clientes` → `documentos` (tipo `compra`/`venta`, estado `subido`/`recogido`/`procesado`) → `archivos` (una fila por página).
+`asesorias` → `clientes` → `documentos` (tipo `compra`/`venta`, estado `subido`/`recogido`/`procesado`) → `archivos` (el PDF de la factura) y `datos_factura` (los datos confirmados por el cliente).
 `perfiles` enlaza cada usuario de Supabase Auth con su asesoría y su rol (`cliente` / `admin`). `codigos_activacion` guarda solo el hash del código.
 
-Funciones expuestas (RPC): `comprobar_codigo`, `crear_cliente`, `regenerar_codigo`, `dar_de_baja`, `facturas_duplicadas`, `registrar_factura`.
+Funciones expuestas (RPC): `comprobar_codigo`, `crear_cliente`, `regenerar_codigo`, `dar_de_baja`, `facturas_duplicadas`, `factura_repetida`, `registrar_factura`.
 
 ### Conectar otra app
 
 La otra aplicación (panel de la asesoría, programa contable…) puede leer de las mismas tablas:
 
-- **Facturas pendientes:** `documentos` con `estado = 'subido'`, sus páginas en `archivos.ruta` (bucket `facturas`).
+- **Facturas pendientes:** `documentos` con `estado = 'subido'`, su PDF en `archivos.ruta` (bucket `facturas`) y sus datos en `datos_factura`.
 - **Marcar como recogida:** `update documentos set estado = 'recogido', recogido_en = now()`. El cliente lo ve como «Recibida».
 - Desde un servidor, con la clave `service_role` (nunca en el navegador); o con un usuario administrador, respetando RLS.
 

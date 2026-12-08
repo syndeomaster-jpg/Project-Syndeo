@@ -359,3 +359,40 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Revisión de la factura antes de guardar ---------- */
+.hoja-revision { max-width: 620px; }
+.paso { font-size: 16px; font-weight: 600; margin: 6px 0 12px; color: var(--tinta); }
+.paso + .paso, .fila-foto + .paso { margin-top: 26px; }
+.paginas-una { grid-template-columns: 1fr; }
+.paginas-una .pagina { aspect-ratio: auto; max-height: 46dvh; min-height: 200px; }
+.pagina a { display: block; width: 100%; height: 100%; }
+.pagina img { object-fit: contain; background: #fff; }
+.fila-foto { margin-top: 12px; }
+.fila-foto .btn { flex: 1; }
+.pdf-elegido { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 16px; background: rgba(155, 111, 240, 0.08); color: var(--lila-texto); font-weight: 600; word-break: break-all; }
+.aviso-info { background: rgba(155, 111, 240, 0.1); color: var(--tinta-2); display: flex; align-items: center; gap: 10px; }
+.aviso-alerta { background: rgba(242, 154, 60, 0.15); color: #9a5508; }
+.aviso-alerta .btn-texto { color: #7a4306; text-decoration: underline; padding: 0 2px; }
+.spinner-sm { width: 16px; height: 16px; border-width: 2px; }
+.rejilla-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.rejilla-campos .campo { margin-bottom: 12px; }
+.rejilla-campos .campo input { height: 48px; }
+.campo-ancho { grid-column: 1 / -1; }
+.campo-boton { justify-content: flex-end; }
+.campo-boton .btn-texto { height: 48px; text-align: left; }
+.campo-total label { color: var(--tinta); font-weight: 600; }
+.campo-total input { font-weight: 600; font-size: 18px; border-color: rgba(155, 111, 240, 0.45); }
+.check-confirmar { margin-top: 18px; padding: 14px; border-radius: 14px; background: rgba(155, 111, 240, 0.08); color: var(--tinta); font-weight: 500; }
+.falta { margin: 0; font-size: 13px; color: var(--tinta-2); text-align: center; }
+.asiento-dcha { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.asiento-importe { font-weight: 600; font-size: 15px; }
+.datos-factura { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 6px; padding: 16px; border-radius: 16px; background: rgba(155, 111, 240, 0.06); font-size: 14px; }
+.datos-factura dt { color: var(--tinta-2); }
+.datos-factura dd { margin: 0; font-weight: 500; text-align: right; }
+.datos-factura .dt-total, .datos-factura .dd-total { font-weight: 600; color: var(--tinta); font-size: 16px; padding-top: 6px; border-top: 1px solid var(--cristal-linea); }
+@media (max-width: 380px) {
+  .rejilla-campos { grid-template-columns: 1fr; }
+}
+.tabla .dcha { text-align: right; }
+.sub.alerta { color: #9a5508; font-weight: 600; }
