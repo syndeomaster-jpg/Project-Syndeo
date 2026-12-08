@@ -38,7 +38,7 @@ function elegirProveedor(req: Request): Proveedor | null {
             nombre: 'gemini',
             url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
             clave: e.GEMINI_API_KEY,
-            modelo: modelo('gemini-flash-latest'),
+            modelo: modelo('gemini-3.1-flash-lite'),
             admitePdf: false,
             imagenComoTexto: false,
             extra: {},
