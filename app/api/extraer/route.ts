@@ -10,6 +10,8 @@ import { createClient } from '@supabase/supabase-js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
+// La foto no sale de la UE: la función corre en Estocolmo (junto a Supabase, eu-north-1)
+export const preferredRegion = 'arn1';
 
 const PASARELA = 'https://eu.ai-gateway.vercel.sh/v1/chat/completions';
 const MODELO = process.env.MODELO_LECTURA ?? 'anthropic/claude-haiku-5.5';
