@@ -23,6 +23,7 @@ type Proveedor = {
   url: string;
   clave: string;
   modelo: string;
+  reserva: string[]; // modelos de reserva si el principal está saturado o sin cupo
   admitePdf: boolean;
   imagenComoTexto: boolean; // Mistral recibe image_url como cadena
   extra: Record<string, unknown>;
@@ -39,6 +40,8 @@ function elegirProveedor(req: Request): Proveedor | null {
             url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
             clave: e.GEMINI_API_KEY,
             modelo: modelo('gemini-3.1-flash-lite'),
+            // cada modelo tiene su propio cupo gratuito; los alias -latest no caducan
+            reserva: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'],
             admitePdf: false,
             imagenComoTexto: false,
             extra: {},
@@ -51,6 +54,7 @@ function elegirProveedor(req: Request): Proveedor | null {
             url: 'https://api.mistral.ai/v1/chat/completions',
             clave: e.MISTRAL_API_KEY,
             modelo: modelo('mistral-small-latest'),
+            reserva: [],
             admitePdf: false,
             imagenComoTexto: true,
             extra: {},
@@ -63,6 +67,7 @@ function elegirProveedor(req: Request): Proveedor | null {
             url: 'https://api.deepseek.com/chat/completions',
             clave: e.DEEPSEEK_API_KEY,
             modelo: modelo('deepseek-flash'),
+            reserva: [],
             admitePdf: false,
             imagenComoTexto: false,
             extra: {},
@@ -76,6 +81,7 @@ function elegirProveedor(req: Request): Proveedor | null {
             url: 'https://ai-gateway.vercel.sh/v1/chat/completions',
             clave,
             modelo: modelo('anthropic/claude-haiku-5.5'),
+            reserva: [],
             admitePdf: true,
             imagenComoTexto: false,
             extra: { providerOptions: { gateway: { inferenceRegion: { scope: 'zone', geoRegion: 'eu' } } } },
@@ -206,14 +212,16 @@ export async function POST(req: Request) {
       : json(403, { error: 'NO_AUTORIZADO' });
   }
 
-  // 5) Llamada al modelo. Si el proveedor no acepta el esquema estricto, se repite
-  //    pidiendo el JSON en las instrucciones.
-  const llamar = (conEsquema: boolean) =>
+  // 5) Llamada al modelo. Si el proveedor no acepta el esquema estricto, se repite pidiendo
+  //    el JSON en las instrucciones. Si el modelo está saturado (503), sin cupo (429), falla (5xx)
+  //    o no existe, se prueba el siguiente modelo de reserva dentro del tiempo disponible.
+  const limite = Date.now() + 52_000;
+  const llamar = (modelo: string, conEsquema: boolean) =>
     fetch(prov.url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${prov.clave}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: prov.modelo,
+        model: modelo,
         temperature: 0,
         max_tokens: 600,
         messages: [
@@ -237,23 +245,32 @@ export async function POST(req: Request) {
           : {}),
         ...prov.extra,
       }),
-      signal: AbortSignal.timeout(50_000),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.min(25_000, limite - Date.now()))),
     });
 
-  let respuesta: Response;
-  try {
-    respuesta = await llamar(true);
-    if (respuesta.status === 400 || respuesta.status === 422) {
-      console.warn('extraer: esquema rechazado', respuesta.status, (await respuesta.text()).slice(0, 300));
-      respuesta = await llamar(false);
+  const modelos = [...new Set([prov.modelo, ...prov.reserva])];
+  let respuesta: Response | null = null;
+  for (const [i, modelo] of modelos.entries()) {
+    if (Date.now() > limite - 3_000) break;
+    try {
+      let r = await llamar(modelo, true);
+      if (r.status === 400 || r.status === 422) {
+        console.warn('extraer: esquema rechazado', modelo, r.status, (await r.text()).slice(0, 300));
+        r = await llamar(modelo, false);
+      }
+      if (r.ok) {
+        if (i > 0) console.info('extraer: leído con el modelo de reserva', modelo);
+        respuesta = r;
+        break;
+      }
+      console.error('extraer:', prov.nombre, modelo, r.status, (await r.text()).slice(0, 300));
+      if (r.status === 401 || r.status === 403) break; // clave no válida: otro modelo no lo arregla
+    } catch (e) {
+      console.error('extraer:', prov.nombre, modelo, 'sin respuesta', (e as Error).name);
     }
-  } catch {
-    return json(504, { error: 'IA_NO_RESPONDE' });
+    await new Promise((ok) => setTimeout(ok, 400));
   }
-  if (!respuesta.ok) {
-    console.error('extraer:', prov.nombre, respuesta.status, (await respuesta.text()).slice(0, 500));
-    return json(502, { error: 'IA_ERROR' });
-  }
+  if (!respuesta) return json(502, { error: 'IA_ERROR' });
 
   const resultado = (await respuesta.json()) as { choices?: { message?: { content?: string } }[] };
   const bruto = resultado.choices?.[0]?.message?.content ?? '';

@@ -486,7 +486,12 @@ export default function Inicio() {
                 <p className="aviso aviso-info">Has llegado al límite de lecturas automáticas de hoy: escribe los datos.</p>
               )}
               {estadoLectura === 'error' && (
-                <p className="aviso aviso-error">No hemos podido leer los datos. Escríbelos tú o repite la foto.</p>
+                <div className="aviso aviso-error aviso-accion">
+                  <span>No hemos podido leer los datos. Vuelve a intentarlo o escríbelos tú.</span>
+                  <button className="btn btn-sec btn-peq" onClick={() => tipo && leer(tipo, fotos, pdf)}>
+                    Volver a leer
+                  </button>
+                </div>
               )}
               {estadoLectura === 'sin_lectura' && hayDocumento && (
                 <p className="aviso aviso-info">
