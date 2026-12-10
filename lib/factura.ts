@@ -1,6 +1,8 @@
 /** Datos de una factura: formato, validación y conversión entre lo que ve el cliente y lo que se guarda. */
 
 export type Tipo = 'compra' | 'venta';
+export type Impuesto = 'IVA' | 'IGIC' | 'IPSI';
+export const IMPUESTOS: Impuesto[] = ['IVA', 'IGIC', 'IPSI'];
 
 /** Lo que devuelve /api/extraer (importes como "1234.50"). */
 export type Lectura = {
@@ -18,6 +20,8 @@ export type Lectura = {
   cuota_iva: string | null;
   retencion: string | null;
   total: string | null;
+  impuesto: Impuesto | null;
+  tipos_iva: number[] | null; // tipos que pone la factura, p. ej. [21, 10]
 };
 
 /** Lo que el cliente ve y edita (importes en formato español, "1234,50"). */
@@ -30,6 +34,7 @@ export type Campos = {
   cuota_iva: string;
   retencion: string;
   total: string;
+  impuesto: string; // IVA, IGIC o IPSI
 };
 export type Campo = keyof Campos;
 
@@ -42,6 +47,7 @@ export const CAMPOS_VACIOS: Campos = {
   cuota_iva: '',
   retencion: '',
   total: '',
+  impuesto: 'IVA',
 };
 
 export const IMPORTES: Campo[] = ['base_imponible', 'cuota_iva', 'retencion', 'total'];
@@ -103,7 +109,55 @@ export function camposDesdeLectura(l: Lectura, tipo: Tipo): Campos {
     cuota_iva: importeAlCampo(l.cuota_iva),
     retencion: importeAlCampo(l.retencion),
     total: importeAlCampo(l.total),
+    impuesto: l.impuesto ?? 'IVA',
   };
+}
+
+export function impuestoValido(v: string | null | undefined): Impuesto {
+  return v === 'IGIC' || v === 'IPSI' ? v : 'IVA';
+}
+
+function aNumero(v: number | string | null | undefined): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const s = typeof v === 'number' ? v.toFixed(2) : campoAImporte(v);
+  return s ? Number(s) : null;
+}
+
+/**
+ * % aplicado deducido de los importes, en pasos de 0,5 (21, 10, 9,5, 7…).
+ * null si no hay base o si la cuota no sale de un único tipo (factura con varios tipos).
+ */
+export function tipoAplicado(base: number | string | null | undefined, cuota: number | string | null | undefined): number | null {
+  const b = aNumero(base);
+  const q = aNumero(cuota);
+  if (b === null || q === null || b <= 0 || q < 0) return null;
+  const t = Math.round((q / b) * 200) / 2;
+  if (t > 30) return null;
+  return Math.abs((b * t) / 100 - q) <= Math.max(0.03, b * 0.0005) ? t : null;
+}
+
+const PCT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
+const LISTA = new Intl.ListFormat('es', { type: 'conjunction' });
+export const porcentaje = (n: number) => `${PCT.format(n)} %`;
+
+/** «IVA 21 %», «IGIC 7 %», «IVA 21 % y 10 %» o solo «IVA» si no se sabe. */
+export function etiquetaImpuesto(
+  impuesto: string,
+  base: number | string | null | undefined,
+  cuota: number | string | null | undefined,
+  tiposLeidos?: number[] | null,
+): string {
+  const nombre = impuestoValido(impuesto);
+  const t = tipoAplicado(base, cuota);
+  if (t !== null) return `${nombre} ${porcentaje(t)}`;
+  if (tiposLeidos?.length) return `${nombre} ${LISTA.format(tiposLeidos.map(porcentaje))}`;
+  return nombre;
+}
+
+/** «Retención IRPF 15 %» o «Retención IRPF». */
+export function etiquetaRetencion(base: number | string | null | undefined, retencion: number | string | null | undefined): string {
+  const t = tipoAplicado(base, retencion);
+  return t !== null && t > 0 ? `Retención IRPF ${porcentaje(t)}` : 'Retención IRPF';
 }
 
 /** Qué falta o está mal para poder guardar. Vacío = se puede guardar. */
@@ -139,7 +193,10 @@ export function datosParaGuardar(c: Campos, lectura: Lectura | null, numPaginas:
     cuota_iva: campoAImporte(c.cuota_iva) ?? null,
     retencion: campoAImporte(c.retencion) ?? null,
     total: campoAImporte(c.total) ?? null,
+    impuesto: impuestoValido(c.impuesto),
   };
+  const unTipo = tipoAplicado(c.base_imponible, c.cuota_iva);
+  const tipos_iva = unTipo !== null ? [unTipo] : lectura?.tipos_iva?.length ? lectura.tipos_iva : null;
   let origen: 'ia' | 'ia_corregido' | 'manual' = 'manual';
   if (lectura) {
     const ia = camposDesdeLectura(lectura, tipo);
@@ -150,7 +207,7 @@ export function datosParaGuardar(c: Campos, lectura: Lectura | null, numPaginas:
     );
     origen = igual ? 'ia' : 'ia_corregido';
   }
-  return { ...valores, origen, num_paginas: numPaginas, lectura_ia: lectura };
+  return { ...valores, tipos_iva, origen, num_paginas: numPaginas, lectura_ia: lectura };
 }
 
 const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });

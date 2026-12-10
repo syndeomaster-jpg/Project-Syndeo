@@ -9,7 +9,7 @@ import {
 import { esPdf, huella, paginasParaIa, pdfParaIa, prepararFoto, type Foto } from '@/lib/imagen';
 import { fotosAPdf } from '@/lib/pdf';
 import {
-  CAMPOS_VACIOS, camposDesdeLectura, cuadra, datosParaGuardar, euros, fechaCorta, nifLimpio, problemas,
+  CAMPOS_VACIOS, IMPUESTOS, camposDesdeLectura, etiquetaImpuesto, etiquetaRetencion, impuestoValido, cuadra, datosParaGuardar, euros, fechaCorta, nifLimpio, problemas,
   type Campo, type Campos, type Lectura, type Tipo,
 } from '@/lib/factura';
 import { BUCKET, fecha, mensajeError, sb } from '@/lib/supabase';
@@ -543,13 +543,21 @@ export default function Inicio() {
                     value={campos.base_imponible} onChange={(e) => cambiar('base_imponible', e.target.value)} />
                 </div>
                 <div className="campo">
-                  <label htmlFor="f-iva">IVA</label>
+                  <div className="etiqueta-impuesto">
+                    <label htmlFor="f-iva">
+                      {etiquetaImpuesto(campos.impuesto, campos.base_imponible, campos.cuota_iva, lectura?.tipos_iva)}
+                    </label>
+                    <select aria-label="Impuesto" value={impuestoValido(campos.impuesto)}
+                      onChange={(e) => cambiar('impuesto', e.target.value)}>
+                      {IMPUESTOS.map((i) => <option key={i} value={i}>{i}</option>)}
+                    </select>
+                  </div>
                   <input id="f-iva" inputMode="decimal" autoComplete="off" className="num" placeholder="0,00"
                     value={campos.cuota_iva} onChange={(e) => cambiar('cuota_iva', e.target.value)} />
                 </div>
                 {conRetencion ? (
                   <div className="campo">
-                    <label htmlFor="f-ret">Retención IRPF</label>
+                    <label htmlFor="f-ret">{etiquetaRetencion(campos.base_imponible, campos.retencion)}</label>
                     <input id="f-ret" inputMode="decimal" autoComplete="off" className="num" placeholder="0,00"
                       value={campos.retencion} onChange={(e) => cambiar('retencion', e.target.value)} />
                   </div>
@@ -566,7 +574,7 @@ export default function Inicio() {
               </div>
               {cuadran === false && (
                 <p className="aviso aviso-alerta">
-                  La base, el IVA y la retención no suman el total. Revisa los importes.
+                  La base, el impuesto y la retención no suman el total. Revisa los importes.
                 </p>
               )}
 

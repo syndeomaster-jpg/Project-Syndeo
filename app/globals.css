@@ -402,3 +402,5 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sub.alerta { color: #9a5508; font-weight: 600; }
 
 .aviso-accion { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.etiqueta-impuesto { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.campo .etiqueta-impuesto select { height: 28px; width: auto; padding: 0 8px; font-size: 13px; border-radius: 8px; color: var(--lila-texto); }

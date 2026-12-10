@@ -106,7 +106,7 @@ const ESQUEMA = {
   required: [
     'legible', 'es_factura', 'problema', 'tipo_detectado',
     'emisor_nombre', 'emisor_nif', 'receptor_nombre', 'receptor_nif',
-    'numero', 'fecha', 'base_imponible', 'cuota_iva', 'retencion', 'total',
+    'numero', 'fecha', 'base_imponible', 'cuota_iva', 'retencion', 'total', 'impuesto', 'tipos_iva',
   ],
   properties: {
     legible: { type: 'boolean', description: 'false si la foto está borrosa, cortada, oscura o no se leen los importes' },
@@ -123,6 +123,8 @@ const ESQUEMA = {
     cuota_iva: { ...texto, description: 'Suma de cuotas de IVA (o IGIC/IPSI). Mismo formato' },
     retencion: { ...texto, description: 'Retención de IRPF si la hay, en positivo. Mismo formato' },
     total: { ...texto, description: 'Total a pagar de la factura. Mismo formato' },
+    impuesto: { ...texto, description: '"IVA", "IGIC" (Canarias) o "IPSI" (Ceuta y Melilla), según la factura' },
+    tipos_iva: { ...texto, description: 'Porcentajes de IVA/IGIC/IPSI aplicados, con punto decimal y separados por punto y coma, p. ej. "21", "21; 10" o "9.5"' },
   },
 } as const;
 
@@ -189,6 +191,7 @@ export async function POST(req: Request) {
     'Reglas: null si un dato no se lee con seguridad, sin inventar. Importes con punto decimal y 2 decimales, sin símbolo ni miles (1.234,50 € → 1234.50).',
     'Con varios tipos de IVA, suma bases y cuotas. Fecha de expedición en AAAA-MM-DD. Varias imágenes = páginas de una misma factura.',
     'tipo_detectado: "venta" si el cliente es el emisor, "compra" si es el receptor, null si no aparece.',
+    'impuesto: IVA, IGIC o IPSI según lo que ponga la factura. tipos_iva: los porcentajes aplicados que aparecen en la factura.',
   ].join('\n');
 
   const contenido: unknown[] = [{ type: 'text', text: instrucciones }];
@@ -347,5 +350,20 @@ function limpiar(d: Record<string, unknown>) {
     cuota_iva: importe(d.cuota_iva),
     retencion: importe(d.retencion),
     total: importe(d.total),
+    impuesto: ['IVA', 'IGIC', 'IPSI'].includes(String(d.impuesto).toUpperCase().trim())
+      ? String(d.impuesto).toUpperCase().trim()
+      : null,
+    tipos_iva: tipos(d.tipos_iva),
   };
+}
+
+/** "21; 10" o [21, 10] → [21, 10]. Solo porcentajes entre 0 y 30, sin repetir. */
+function tipos(v: unknown): number[] | null {
+  const partes = Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(/[;|/]| y |,\s+/) : typeof v === 'number' ? [String(v)] : [];
+  const n = partes
+    .map((x) => Number(x.replace('%', '').replace(',', '.').trim()))
+    .filter((x) => Number.isFinite(x) && x >= 0 && x <= 30)
+    .map((x) => Math.round(x * 100) / 100);
+  const unicos = [...new Set(n)].sort((a, b) => b - a).slice(0, 5);
+  return unicos.length ? unicos : null;
 }

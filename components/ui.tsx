@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BUCKET, sb } from '@/lib/supabase';
-import { euros, fechaCorta } from '@/lib/factura';
+import { etiquetaImpuesto, etiquetaRetencion, euros, fechaCorta } from '@/lib/factura';
 import { fotosDePdf } from '@/lib/pdf';
 
 /* ---------- Iconos (trazo 1.75, 24px) ---------- */
@@ -181,6 +181,8 @@ type DatosVisor = {
   retencion: number | null;
   total: number;
   cuadra: boolean;
+  impuesto: string;
+  tipos_iva: number[] | null;
 };
 type Pieza = { url: string; pdf: boolean; fotos: string[]; descarga: string | null };
 
@@ -207,7 +209,7 @@ export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; 
     (async () => {
       const { data: d } = await sb()
         .from('documentos')
-        .select('tipo, datos_factura(numero, fecha, contraparte_nombre, contraparte_nif, base_imponible, cuota_iva, retencion, total, cuadra)')
+        .select('tipo, datos_factura(numero, fecha, contraparte_nombre, contraparte_nif, base_imponible, cuota_iva, retencion, total, cuadra, impuesto, tipos_iva)')
         .eq('id', documentoId)
         .maybeSingle();
       if (vivo && d) {
@@ -272,14 +274,14 @@ export function Visor({ documentoId, titulo, onCerrar }: { documentoId: string; 
               <dt>Fecha</dt>
               <dd className="num">{fechaCorta(df.fecha)}</dd>
               {df.base_imponible !== null && (<><dt>Base imponible</dt><dd className="num">{euros(df.base_imponible)}</dd></>)}
-              {df.cuota_iva !== null && (<><dt>IVA</dt><dd className="num">{euros(df.cuota_iva)}</dd></>)}
-              {df.retencion !== null && Number(df.retencion) !== 0 && (<><dt>Retención IRPF</dt><dd className="num">−{euros(df.retencion)}</dd></>)}
+              {df.cuota_iva !== null && (<><dt>{etiquetaImpuesto(df.impuesto, df.base_imponible, df.cuota_iva, df.tipos_iva?.map(Number))}</dt><dd className="num">{euros(df.cuota_iva)}</dd></>)}
+              {df.retencion !== null && Number(df.retencion) !== 0 && (<><dt>{etiquetaRetencion(df.base_imponible, df.retencion)}</dt><dd className="num">−{euros(df.retencion)}</dd></>)}
               <dt className="dt-total">Total</dt>
               <dd className="dd-total num">{euros(df.total)}</dd>
             </dl>
           )}
           {df && !df.cuadra && (
-            <p className="aviso aviso-alerta">La base, el IVA y la retención no suman el total.</p>
+            <p className="aviso aviso-alerta">La base, el impuesto y la retención no suman el total.</p>
           )}
           {error && <p className="aviso aviso-error">No se ha podido abrir la factura.</p>}
           {!error && !piezas && <Cargando />}
