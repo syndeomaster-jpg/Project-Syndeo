@@ -42,7 +42,7 @@ function elegirProveedor(req: Request): Proveedor | null {
             modelo: modelo('gemini-3.1-flash-lite'),
             // cada modelo tiene su propio cupo gratuito; los alias -latest no caducan
             reserva: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'],
-            admitePdf: false,
+            admitePdf: true, // los PDF van por la API nativa de Gemini (la compatible con OpenAI no los lee)
             imagenComoTexto: false,
             extra: {},
           }
@@ -248,13 +248,40 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(Math.max(1_000, Math.min(25_000, limite - Date.now()))),
     });
 
+  // API nativa de Gemini para PDF: acepta el documento entero (texto y páginas escaneadas)
+  const conPdf = paginas.some((p) => p.mime === 'application/pdf');
+  const nativo = prov.nombre === 'gemini' && conPdf;
+  const llamarNativo = (modelo: string) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': prov.clave, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: instrucciones },
+              ...paginas.map((p) => ({ inline_data: { mime_type: p.mime, data: p.datos } })),
+              {
+                text:
+                  'Responde SOLO con un objeto JSON con exactamente estas claves: ' +
+                  ESQUEMA.required.join(', ') + '. Usa null cuando no se lea un dato.',
+              },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json' },
+      }),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.min(25_000, limite - Date.now()))),
+    });
+
   const modelos = [...new Set([prov.modelo, ...prov.reserva])];
   let respuesta: Response | null = null;
   for (const [i, modelo] of modelos.entries()) {
     if (Date.now() > limite - 3_000) break;
     try {
-      let r = await llamar(modelo, true);
-      if (r.status === 400 || r.status === 422) {
+      let r = nativo ? await llamarNativo(modelo) : await llamar(modelo, true);
+      if (!nativo && (r.status === 400 || r.status === 422)) {
         console.warn('extraer: esquema rechazado', modelo, r.status, (await r.text()).slice(0, 300));
         r = await llamar(modelo, false);
       }
@@ -272,8 +299,13 @@ export async function POST(req: Request) {
   }
   if (!respuesta) return json(502, { error: 'IA_ERROR' });
 
-  const resultado = (await respuesta.json()) as { choices?: { message?: { content?: string } }[] };
-  const bruto = resultado.choices?.[0]?.message?.content ?? '';
+  const resultado = (await respuesta.json()) as {
+    choices?: { message?: { content?: string } }[];
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const bruto = nativo
+    ? (resultado.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('')
+    : resultado.choices?.[0]?.message?.content ?? '';
   try {
     const inicio = bruto.indexOf('{');
     const fin = bruto.lastIndexOf('}');
